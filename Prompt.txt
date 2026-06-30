@@ -1,24 +1,24 @@
-Create a full-stack Role-Based Quiz Application with the following exact specifications.
+Build a production-ready full-stack Role-Based Quiz Application with the following exact specifications.
 
 ## Business Goal
-Build a production-ready MERN stack Quiz Application with automated Playwright E2E tests, Jira integration for automatic bug tracking, and a zero-dependency fallback in-memory database so the app runs even without MongoDB.
+Build a MERN stack Quiz Application with role-based access (Teacher/Student), automated Playwright E2E tests, Jira integration for autonomous bug tracking, in-memory database fallback, dynamic per-question timer, and security hardening.
 
 ## Tech Stack
-- **Frontend:** React 18 + Vite + TypeScript + Tailwind CSS 3, react-router-dom v6, axios, react-hot-toast
-- **Backend:** Node.js + Express + TypeScript, bcryptjs, jsonwebtoken, mongoose 8, morgan
-- **Database:** MongoDB Atlas (primary), in-memory JavaScript store fallback (when MongoDB unreachable)
+- **Frontend:** React 18 + Vite 5 + TypeScript + Tailwind CSS 3, react-router-dom v6, axios, react-hot-toast
+- **Backend:** Node.js + Express 4 + TypeScript, bcryptjs, jsonwebtoken, mongoose 8, morgan, helmet, express-rate-limit
+- **Database:** MongoDB Atlas (primary), in-memory JavaScript store (MemoryStore) as fallback when MongoDB unreachable
 - **Testing:** Playwright (Chromium, headless, HTML reporter, failure screenshots + video)
 - **Dev Tools:** concurrently (parallel dev servers), ts-node-dev (server auto-reload)
 
 ## Project Structure
 ```
 root/
- ├── .env                        # PORT, MONGO_URI, JWT_SECRET, NODE_ENV, VITE_API_URL
+ ├── .env                        # PORT, MONGO_URI, JWT_SECRET, NODE_ENV, Jira credentials
  ├── .env.example
- ├── .gitignore                  # node_modules, dist, build, .env, reports, screenshots
- ├── README.md
- ├── Prompt.txt                  # This file
- ├── package.json                # Root workspace with scripts (dev, test, seed, setup, build, lint)
+ ├── .gitignore                  # node_modules, dist, build, .env, reports, screenshots, .playwright-mcp, logs
+ ├── README.md                   # Full documentation
+ ├── Prompt.txt                  # This file - exact replica prompt
+ ├── package.json                # Root workspace scripts (dev, test, seed, setup, build, typecheck)
  ├── client/
  │   ├── package.json
  │   ├── vite.config.ts          # Port 5173, proxy /api -> localhost:5000
@@ -27,174 +27,189 @@ root/
  │   ├── postcss.config.js
  │   └── src/
  │       ├── main.tsx            # ReactDOM entry, BrowserRouter > AuthProvider > App
- │       ├── index.css           # Tailwind directives, .glass, .glass-hover, gradient-border, scrollbar
- │       ├── App.tsx             # Routes (see below)
- │       ├── types/index.ts      # User, Quiz, Question, Submission, AnswerDetail, etc.
- │       ├── utils/api.ts        # Axios instance with JWT interceptor (excludes /auth/login, /auth/register)
- │       ├── hooks/useAuth.tsx   # AuthContext: user, token, loading, login(), logout(), localStorage
+ │       ├── index.css           # Tailwind directives, .glass, .glass-hover, gradient-border, custom scrollbar, range slider, timer animations
+ │       ├── App.tsx             # Route definitions (see routes table)
+ │       ├── types/index.ts      # User, Quiz, Question, Submission, AnswerDetail, QuizResult, SubmissionDetail
+ │       ├── utils/api.ts        # Axios instance with JWT interceptor, 401 filter (excludes /auth/login, /auth/register)
+ │       ├── hooks/useAuth.tsx   # AuthContext: user, token, loading, login(), logout(), localStorage (quiz_token, quiz_user)
  │       ├── components/
- │       │   └── Sidebar.tsx     # Collapsible responsive sidebar, role-based nav, logout
+ │       │   └── Sidebar.tsx     # Collapsible responsive sidebar, role-based nav links, user avatar/name/role/logout
  │       └── pages/
- │           ├── LoginPage.tsx       # Login/Register dual-mode, role selection (Student/Teacher cards)
- │           ├── TeacherDashboard.tsx # Stats cards, quiz list, publish/unpublish/edit/delete/results
- │           ├── StudentDashboard.tsx # Recent results, quiz cards with "Start Quiz"/"Review Answers"
- │           ├── CreateQuiz.tsx      # Create & Edit mode, dynamic questions (text + 4 options + correct)
- │           ├── TakeQuiz.tsx        # 10-min timer, auto-submit on expiry, unanswered modal, ✅/❌ review
- │           ├── Submissions.tsx     # Teacher view: submissions table with detailed answer drill-down
- │           └── MyResults.tsx       # Student view: submission list + detail via ?id= param
+ │           ├── LoginPage.tsx         # Login/Register dual-mode, role selection (Student/Teacher styled radio cards)
+ │           ├── TeacherDashboard.tsx   # Stats cards, quiz list with publish/unpublish/edit/delete/results buttons
+ │           ├── StudentDashboard.tsx   # Recent results, quiz cards with Start Quiz / Review Answers links
+ │           ├── CreateQuiz.tsx         # Create & Edit mode, dynamic questions, timePerQuestion slider (10-600s)
+ │           ├── TakeQuiz.tsx           # Dynamic timer (questions × timePerQuestion), auto-submit, unanswered modal
+ │           ├── Submissions.tsx        # Teacher view: submissions table with detailed answer drill-down
+ │           └── MyResults.tsx          # Student view: submission list + detail via ?id= URL param
  ├── server/
  │   ├── package.json
  │   ├── tsconfig.json           # ES2020, commonjs, strict, dist/
- │   ├── seed.js                 # Standalone JS seed (see below)
+ │   ├── seed.js                 # Standalone JS seed script (teacher/student accounts + 10 quizzes)
  │   └── src/
- │       ├── index.ts            # Express app, cors, morgan, tryConnectMongo, route mounting
+ │       ├── index.ts            # Express app, helmet, cors, rate-limit, morgan, tryConnectMongo, route mounting
  │       ├── types/index.ts      # IUser, IQuiz, IQuestion, ISubmission, JwtPayload
  │       ├── middleware/
- │       │   └── auth.ts         # authMiddleware (JWT Bearer), teacherOnly guard
+ │       │   └── auth.ts         # authMiddleware (JWT Bearer verify), teacherOnly guard (403)
  │       ├── routes/
- │       │   ├── authRoutes.ts   # POST /register, POST /login, GET /me
- │       │   └── quizRoutes.ts   # All quiz/submission routes (see below)
+ │       │   ├── authRoutes.ts   # POST /register, POST /login, GET /me (with email format + password length validation)
+ │       │   └── quizRoutes.ts   # All quiz/submission routes (submissions before :id)
  │       ├── controllers/
- │       │   └── quizController.ts   # 10 handlers (create, read, update, delete, toggle, submit, etc.)
+ │       │   └── quizController.ts   # 10+ handlers with full validation (create, read, update, delete, toggle, submit, submissions)
  │       ├── models/
- │       │   ├── dbProxy.ts      # Database adapter: getModel(name) returns ModelWrapper
- │       │   ├── User.ts         # findUserByEmail, createUser (bcrypt), comparePassword
- │       │   ├── Quiz.ts         # CRUD for quizzes with question validation
- │       │   └── Submission.ts   # create/find submissions with populate support
+ │       │   ├── dbProxy.ts      # Database adapter: tryConnectMongo(timeout), getModel(name) returns ModelWrapper
+ │       │   ├── User.ts         # findUserByEmail, createUser (bcrypt, 10 rounds), comparePassword
+ │       │   ├── Quiz.ts         # CRUD for quizzes with timePerQuestion field
+ │       │   └── Submission.ts   # create/find submissions for users/quizzes
  │       └── utils/
- │           ├── MemoryStore.ts  # In-memory document store (Map-based, CRUD, sort, populate)
+ │           ├── MemoryStore.ts  # In-memory Map-based document store with CRUD, sort, populate, $regex/$ne/$in/$set operators
  │           └── modelAdapter.ts # Alternative memory model helpers
  ├── tests/
- │   └── quiz-workflow.spec.ts   # 9 Playwright E2E tests
+ │   └── quiz-workflow.spec.ts   # 9 Playwright E2E tests (US0-US8)
  ├── playwright/
- │   └── playwright.config.ts    # Chromium, headless, 60s timeout, HTML+JSON reporter
+ │   └── playwright.config.ts    # Chromium, headless, 1 worker, 60s timeout, HTML+JSON reporter, screenshots/video on fail
  ├── jira/
- │   ├── create-bug.ts           # CLI script: formats bug payload for Jira
- │   └── autonomous-workflow.ts  # Orchestrator: run tests -> self-fix -> create Jira bugs
+ │   ├── config.ts               # Jira environment loader with validation
+ │   ├── types.ts                # BugPayload, JiraIssue, TestResult interfaces
+ │   ├── service.ts              # Jira REST API v3 client (create, get, transition, comment, attach, link)
+ │   ├── create-bug.ts           # CLI script: formats bug payload, attaches screenshots, duplicate detection via JQL
+ │   └── autonomous-workflow.ts  # Orchestrator: run tests → self-fix → re-run → create Jira bugs (with .fix-attempted marker)
  ├── scripts/
  │   ├── start-dev.ps1           # Dev startup helper (PowerShell)
  │   └── run-tests.ps1           # Test runner with optional Jira ticket param (PowerShell)
- ├── reports/                    # Generated HTML/JSON test results
- └── screenshots/                # Failure screenshots + video
+ ├── reports/                    # Generated HTML/JSON test results (gitignored)
+ └── screenshots/                # Failure screenshots + video (gitignored)
 ```
 
 ## Authentication & Authorization
 - **Password Hashing:** bcryptjs, salt rounds 10
-- **JWT:** jsonwebtoken, 7-day expiry, Bearer token in `Authorization` header
-- **Middleware:** `authMiddleware` extracts/verifies JWT, attaches `req.user = { userId, email, role }`; `teacherOnly` rejects non-teachers
-- **Axios interceptor:** Attaches Bearer token to all requests EXCEPT `/auth/login` and `/auth/register` (so failed login gets inline error, not 401 redirect)
-- **Localization:** localStorage keys: `quiz_token`, `quiz_user`
+- **JWT:** jsonwebtoken, 7-day expiry, signed with JWT_SECRET, Bearer token in Authorization header
+- **Middleware:** authMiddleware extracts/verifies JWT, attaches req.user = { userId, email, role }; teacherOnly rejects non-teachers with 403
+- **Axios interceptor:** Attaches Bearer token to all requests. 401 filter clears token and redirects to / EXCEPT for /auth/login and /auth/register (so failed login gets inline error, not 401 redirect)
+- **Localization:** localStorage keys: quiz_token, quiz_user
+- **Validation:** Email format regex check, password minimum 6 characters, role must be 'teacher' or 'student'
 
 ## Database Proxy/Adapter Pattern (critical architecture)
-- `dbProxy.ts` exports `tryConnectMongo(uri)` and `getModel(name)`
-- `tryConnectMongo` attempts `mongoose.connect(uri, 30s timeout)`. On failure, logs "MongoDB not available, using in-memory store" and sets `useMongo = false`
-- `getModel(name)` returns a `ModelWrapper` object with methods: `find`, `findOne`, `findById`, `create`, `updateOne`, `deleteMany`, `findWithSort`, `findWithPopulate`
-- Each model file (User.ts, Quiz.ts, Submission.ts) exports functions like `findUserByEmail()` that internally call `getModel('User').findOne(...)` — not module-level model references
-- This lazy getter pattern is ESSENTIAL: models must be resolved at runtime (after `tryConnectMongo` completes) so the adapter state is correct
+- dbProxy.ts exports tryConnectMongo(uri) and getModel(name)
+- tryConnectMongo attempts mongoose.connect(uri, 30s serverSelectionTimeoutMS). On failure, sets useMongo = false and logs "MongoDB not available, using in-memory store"
+- getModel(name) returns ModelWrapper with methods: find, findOne, findById, create, updateOne, deleteMany, findWithSort, findWithPopulate
+- When useMongo is true: uses Mongoose schemas for User/Quiz/Submission. When false: uses MemoryStore
+- Each model file (User.ts, Quiz.ts, Submission.ts) exports functions that internally call getModel('Name').someMethod() at runtime — NOT module-level references — lazy getter pattern is ESSENTIAL
+- MemoryStore supports: $regex (with $options), $ne, $in query operators; $set updates; sort by any field/order; populate simulation
 
 ## API Routes — /api/auth
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/register` | None | Create user (name, email, password, role). Returns `{ token, user }` |
-| POST | `/login` | None | Authenticate (email, password). Returns `{ token, user }` |
-| GET | `/me` | JWT | Return current user from token |
+| POST | /register | None | Create user (name, email, password, role). Email format validated. Password min 6 chars. Returns { token, user } |
+| POST | /login | None | Authenticate (email, password). Returns { token, user } |
+| GET | /me | JWT | Return current user from token |
 
 ## API Routes — /api/quizzes
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/` | Teacher | Create quiz (title, description, questions[].questionText, options[4], correctAnswerIndex). Default status: `draft` |
-| GET | `/teacher` | Teacher | Get all quizzes by this teacher |
-| GET | `/published` | Any auth | Get all published quizzes, sorted by createdAt desc |
-| GET | `/submissions/all` | Teacher | All submissions with populated quiz title + student name, sorted by completedAt desc |
-| GET | `/submissions/my` | Any auth | Current user's submissions with quiz title |
-| GET | `/submissions/:submissionId/details` | Any auth | Detailed answer-by-answer breakdown. Student: own only. Teacher: any |
-| PUT | `/:id` | Teacher | Update quiz (owner only). Fields: title, description, questions, status |
-| DELETE | `/:id` | Teacher | Delete quiz (owner only) |
-| PATCH | `/:id/status` | Teacher | Toggle draft <-> published (owner only) |
-| GET | `/:id` | Any auth | Get single quiz by ID |
-| POST | `/submit` | Any auth | Submit answers. Body: `{ quizId, answers: number[] }`. One-attempt enforcement (checks existing submission). Calculates score, percentage, records answerDetails |
-| GET | `/:quizId/submissions` | Teacher | Submissions for a specific quiz |
+| POST | / | Teacher | Create quiz (title, description, questions[], timePerQuestion, status). Default timePerQuestion: 30s. Validates range [10-600] |
+| GET | /teacher | Teacher | Get all quizzes by this teacher, sorted by createdAt desc |
+| GET | /published | Any auth | Get all published quizzes, sorted by createdAt desc |
+| GET | /submissions/all | Teacher | All submissions with populated quiz title + student name, sorted by completedAt desc |
+| GET | /submissions/my | Any auth | Current user's submissions with quiz title + totalQuestions |
+| GET | /submissions/:submissionId/details | Any auth | Detailed answer-by-answer breakdown. Student: own only. Teacher: any |
+| PUT | /:id | Teacher | Update quiz (owner only). Fields: title, description, questions, status, timePerQuestion. Validates questions if provided |
+| DELETE | /:id | Teacher | Delete quiz (owner only) |
+| PATCH | /:id/status | Teacher | Toggle draft <-> published (owner only). Validates questions before publishing |
+| GET | /:id | Any auth | Get single quiz by ID. Draft quizzes return 404 for non-owners |
+| POST | /submit | Any auth | Submit answers { quizId, answers: number[] }. One-attempt enforcement. Calculates score/percentage/answerDetails |
+| GET | /:quizId/submissions | Teacher | Submissions for a specific quiz, sorted by completedAt desc |
 
-**IMPORTANT:** Route `/submissions/all` must be defined BEFORE `/:id` in the router file to avoid Express matching "all" as an id param.
+**IMPORTANT:** Route /submissions/all must be defined BEFORE /:id in the router file to avoid Express matching "all" as an id param.
+
+## Quiz Model Fields
+- _id (string), title (string), description (string), questions (array of { questionText, options[4], correctAnswerIndex }), timePerQuestion (number, default 30, min 10, max 600), createdBy (string), createdById (string), status ('draft' | 'published'), createdAt (Date)
 
 ## Quiz Submission Logic
-- Backend validates quiz exists, is published, and user hasn't already submitted
-- `answers` is `number[]` where each element is the selected option index (0-3), or `-1` for unanswered
-- `answerDetails` array records each question: `{ questionIndex, selectedIndex, correctIndex, isCorrect }`
-- Score = count of correct answers, Total = total questions, Percentage = (score/total) * 100
-- Submission stored with `quizId`, `userId`, `studentName`, `answers`, `answerDetails`, `score`, `total`, `percentage`, `completedAt`
+- Backend validates: quiz exists, is published, user hasn't already submitted
+- answers is number[] where each element is selected option index (0-3), or -1 for unanswered
+- answerDetails array records: questionText, options[], correctAnswerIndex, selectedIndex, isCorrect
+- Score = count of matching answers, Total = questions length, Percentage = Math.round((score/total) * 100)
+- Submission stored with: quizId, userId, studentName, answers[], score, total, percentage, completedAt
 
 ## Frontend Routes (App.tsx)
 
 | Path | Component | Auth Requirement |
 |------|-----------|-----------------|
-| `/` | TeacherDashboard (teacher) / StudentDashboard (student) | Any auth |
-| `/create` | CreateQuiz | Teacher only |
-| `/edit/:id` | CreateQuiz (edit mode) | Teacher only |
-| `/submissions` | Submissions | Teacher only |
-| `/quiz/:id` | TakeQuiz | Student only |
-| `/my-results` | MyResults | Student only |
-| `*` | Navigate to `/` | — |
+| / | TeacherDashboard (teacher) / StudentDashboard (student) | Any auth |
+| /create | CreateQuiz | Teacher |
+| /edit/:id | CreateQuiz (edit mode) | Teacher |
+| /submissions | Submissions | Teacher |
+| /quiz/:id | TakeQuiz | Student |
+| /my-results | MyResults | Student |
 
 ## UI Design (Tailwind CSS)
-- Dark theme: `bg-gray-950`, glassmorphism cards (`backdrop-blur-xl`, `bg-white/5`, `border border-white/10`, `rounded-2xl`)
-- Accent: `primary-500` (indigo-500), `primary-600` (indigo-600), gradients from indigo to violet
-- Hover: `hover:scale-[1.02]`, `hover:shadow-lg`, `hover:shadow-primary-500/25`, `transition-all duration-300`
-- Status badges: `draft` = amber/yellow, `published` = green/emerald
-- Score progress bars: gradient fill, rounded-full, animated
-- Custom `.glass` class: bg-white/5 backdrop-blur-xl border border-white/10
-- Custom `.glass-hover`: hover:bg-white/10 hover:border-primary-500/50 hover:shadow-lg hover:shadow-primary-500/25
-- Custom scrollbar: thin, indigo thumb on transparent track
-- Custom animations: `fade-in`, `slide-up`, `glow`
+- Dark theme: bg-gray-950, glassmorphism cards (backdrop-blur-xl, bg-white/5, border border-white/10, rounded-2xl)
+- Accent: primary-500 (indigo-500), primary-600 (indigo-600), gradients from indigo to violet
+- Status badges: draft = amber/yellow, published = green/emerald
+- Score progress bars: gradient fill, rounded-full, animated transition-all duration-1000
+- Custom .glass class: bg-white/5 backdrop-blur-xl border border-white/10
+- Custom .glass-hover hover styles: bg-white/10 border-primary-500/50 shadow-lg shadow-primary-500/25
+- Custom scrollbar: thin (6px), indigo thumb (#4f46e5) on transparent track (#0f172a)
+- Custom range slider: indigo track, glowing thumb with hover scale
+- Animations: countdown-pulse (for timer-critical < 30s), slide-up (0.3s), fade-in (0.2s)
 
 ## Key UI Features
-- **LoginPage:** Toggle between Login/Register, role selection uses styled radio cards (Student 👨‍🎓, Teacher 👨‍🏫), inline red error banner for wrong credentials (no page refresh)
-- **Sidebar:** Collapsible on desktop (toggle button), slide-in overlay on mobile (hamburger). Shows user avatar (first letter), name, role, logout. Teacher nav: Dashboard 📊, Create Quiz ✏️, Submissions 📋. Student nav: Available Quizzes 📝, My Results 📈
-- **TakeQuiz:** 10-minute countdown timer (`MM:SS` format) at top, turns red when ≤60s, auto-submits on expiry (sends current answers, unanswered stay -1). "Submit Quiz" button shows modal if any questions unanswered. Modal lists unanswered question numbers as buttons that scroll smoothly to that question with red outline flash. "Submit Anyway" bypasses. Results view: animated percentage bar, ✅/❌ per answer with correct answer highlighted green and student's wrong answer highlighted red
-- **StudentDashboard:** "Your Recent Results" section (top 3, clickable to /my-results?id= for detail). Quiz cards show "Completed ✓" badge with score and "Review Answers" link (-> /my-results?id=) for attempted quizzes, "Start Quiz" button for new ones
-- **TeacherDashboard:** Stats (total quizzes, published, draft). Each quiz shows status toggle (publish/unpublish), Edit link, Results link (-> /submissions?quizId=), Delete button with confirmation toast
-- **MyResults:** Supports `?id=` URL param to auto-load a specific submission detail view. List mode shows all submissions with percentage bars; clicking one shows answer-by-answer breakdown
-- **Submissions:** Optional `?quizId=` filter. Table with Student, Quiz, Score, Percentage bar, Completed date, View button. View shows same detailed answer review
+- **LoginPage:** Toggle between Login/Register, role selection uses styled radio cards with aria-label for testing, inline red error banner (no page refresh on error)
+- **Sidebar:** Collapsible on desktop (toggle button with aria-label), slide-in overlay on mobile. Shows user avatar (first letter), name, role, logout. Teacher nav icons: 📊, ✏️, 📋. Student nav: 📝, 📈
+- **CreateQuiz:** Dynamic question forms with radio-button correct answer selection. TimePerQuestion slider (10-300s, step 5) and number input (10-600). Live total time readout: "M:SS (N questions)". Add/remove questions (min 1)
+- **TakeQuiz:** Dynamic timer = questions.length × timePerQuestion (default 30s). Progress bar at top. Color-coded timer: normal (primary), ≤60s (orange), ≤30s (red pulse). Auto-submit on expiry sends current answers. Submit button shows Unanswered Questions modal. Modal lists unanswered question buttons that scroll-smooth with red outline flash. Submit Anyway bypasses. Results: percentage bar, ✅/❌ per answer with green highlight for correct, red for wrong
+- **StudentDashboard:** "Your Recent Results" section (top 3, clickable to /my-results?id=). Quiz cards show estimated time (Xs/q · M:SS min), Start Quiz or Completed badge with score and Review Answers link
+- **TeacherDashboard:** Stats cards (total, published, drafts). Each quiz shows status toggle (Publish/Unpublish), Edit, Results, Delete. Staggered list layout
+- **MyResults:** Supports ?id= URL param for direct detail. List mode: clickable rows with percentage bars. Detail: per-question answer breakdown with ✅/❌
+- **Submissions:** Optional ?quizId= filter. Table with Student, Quiz, Score, Percentage bar, Completed date, View button. Detail: same answer breakdown
+- **Toast notifications:** react-hot-toast for all success/error messages
 
-## Quiz Timer (Critical Behavior)
-- **Duration:** Fixed 10 minutes (600 seconds) per quiz
-- **Display:** `MM:SS` countdown, turns red when ≤ 60 seconds
-- **Auto-submit:** When timer reaches 0, `handleAutoSubmit()` is called, which sends current answers to backend (unanswered questions have value -1, counted as wrong)
-- **Prevention:** Timer cannot be paused or reset — once started, it counts down regardless of navigation
-- **Implementation:** `useEffect` with `setInterval` at 1000ms, stores end time via `Date.now() + duration * 1000`, compares against current time on each tick
+## Quiz Timer (Dynamic Per-Question)
+- **Total time:** questions.length × timePerQuestion (set by teacher, default 30s, range 10-600s)
+- **Display:** MM:SS countdown with progress bar underneath
+- **Color states:** primary (normal) → orange (≤60s) → red pulse animation (≤30s)
+- **Auto-submit:** When timer reaches 0, answers are auto-submitted (unanswered = -1, counted as wrong)
+- **Prevention:** Timer cannot be paused or reset
 
 ## Unanswered Questions Modal
-- Triggered on "Submit Quiz" click when any question has `selectedAnswer === null`
-- Shows: "Unanswered Questions" title, count like "X unanswered question(s)", list of question numbers as buttons ("Go to Question Q#")
-- Each button: `onClick` scrolls to that question via `refs[currentQuestion]?.scrollIntoView({ behavior: 'smooth', block: 'center' })` and flashes red outline for 1.5s
-- "Submit Anyway" button at bottom: closes modal and proceeds with submission
+- Triggered on Submit click when any question has answer === -1
+- Shows: "Unanswered Questions" heading, count text, question number buttons
+- Each button: onClick scrolls to question via ref, flashes red outline for 3s
+- "Submit Anyway" proceeds with submission, "Continue Quiz" closes modal
+
+## Security Hardening
+- helmet: security headers (CSP disabled for dev)
+- express-rate-limit: 200 requests per 15 minutes per IP on /api/
+- express.json({ limit: '5mb' }) body size limit
+- Input validation on all endpoints: email format, password length, correctAnswerIndex range [0-3], timePerQuestion range [10-600], questions must have text + 4 options
+- Draft quizzes return 404 to non-owners (no data leak)
+- Publishing validates all questions are valid first
+- CORS restricted to localhost:5173 and localhost:5000, credentials enabled
 
 ## Data Seeding
-- **Seed file:** `server/seed.js` (plain JavaScript, `node seed.js`)
-- Connects directly to MongoDB via mongoose, clears User/Quiz/Submission collections, inserts:
-  - Teacher: `teacher@quizhub.com` / `password123` (name: "Demo Teacher")
-  - Student: `student@quizhub.com` / `password123` (name: "Demo Student")
-  - 10 quizzes (5 questions each) on topics: General Knowledge, Science & Nature, World History, World Geography, Mathematics, English Literature, Technology & Computing, Sports & Athletics, Music & Entertainment, Movies & Cinema
-- NO auto-seed on server startup — seed is manual only via `npm run seed`
-- quizController submit handler creates student if email exists to get studentName for submission
+- Seed file: server/seed.js (plain JavaScript, node seed.js)
+- Connects directly to MongoDB via mongoose, clears User/Quiz/Submission collections
+- Creates: Teacher teacher@quizhub.com / password123, Student student@quizhub.com / password123
+- 10 quizzes (20 questions each) on various topics with timePerQuestion: 30
+- Manual only via npm run seed (no auto-seed on startup)
 
 ## Playwright Tests (9 tests, all passing)
-- Configuration: `playwright/playwright.config.ts` — Chromium, headless, 1 worker, 60s timeout, HTML reporter to `../reports`, JSON reporter, screenshots on failure, video on failure
-- All tests in `tests/quiz-workflow.spec.ts` using `test.describe('Quiz Application E2E Workflow')`
-- Shared constant: `PASS = 'test123'`
+- Config: playwright/playwright.config.ts — Chromium, headless, 1 worker, 60s timeout, HTML reporter to ../reports
+- All tests in tests/quiz-workflow.spec.ts, shared PASS = 'test123'
 
 ### Test Details:
-1. **US0:** Login inline error — Fill wrong credentials, verify "Invalid email or password" text, verify QuizHub heading still visible (no page refresh)
+1. **US0:** Login inline error — Fill wrong credentials, verify "Invalid email or password", verify QuizHub heading still visible (no page refresh)
 2. **US1:** Teacher full flow — Register teacher, create quiz (title, description, 1 question with 4 options), save as draft (verify "draft" badge), publish (verify "published" badge), click Edit (verify "Edit Quiz" heading)
-3. **US2:** Student perfect score — Create quiz via API call as teacher, register student, navigate to quiz URL (verify timer visible), select correct answer, submit (verify 100%, 1/1, checkmark)
-4. **US3:** Unanswered modal — Create 2-question quiz via API, student answers only Q1, submits (verify "Unanswered Questions" modal, "1 unanswered question", Q2 button visible), clicks "Submit Anyway" (verify 50% score)
-5. **US4:** My Results — Create quiz+submission via API, login as student, verify "Your Recent Results" visible, click quiz title navigates to detail (verify question text + checkmark), back button, sidebar My Results link works
+3. **US2:** Student perfect score — Create quiz via API, register student, navigate to quiz URL (verify timer visible via regex \d+:\d{2}), submit correct answer (verify 100%, 1/1, checkmark)
+4. **US3:** Unanswered modal — Create 2-question quiz via API, student answers only Q1, submits (verify "Unanswered Questions" heading visible, "1 unanswered question", Q2 button), "Submit Anyway" → 50%
+5. **US4:** My Results — Create quiz+submission via API, login student, verify "Your Recent Results", click quiz title (verify question + checkmark), back button, sidebar My Results link
 6. **US5:** One-attempt — Create quiz+submission via API, login, navigate to quiz URL (verify "Already Attempted" message)
-7. **US6:** Sidebar — Register teacher, verify sidebar link visible, click collapse (verify expand button), expand (verify link visible again)
-8. **US7:** Review Answers from quiz card — Create quiz+submission via API, login as student, click "Review Answers" link (verify question text + checkmark)
-9. **US8:** Teacher submission detail — Teacher creates quiz, student submits via API, teacher logs in, navigates to Submissions, clicks View (verify question text + checkmark)
+7. **US6:** Sidebar — Register teacher, visible sidebar link, collapse → expand → link visible
+8. **US7:** Review Answers from quiz card — Create quiz+submission via API, login student, click "Review Answers" (verify question + checkmark)
+9. **US8:** Teacher submission detail — Teacher creates quiz, student submits via API, teacher logs in, Submissions → View (verify question + checkmark)
 
 ## Root package.json Scripts
 ```json
@@ -203,23 +218,36 @@ root/
   "dev:server": "npm run dev --prefix server",
   "dev:client": "npm run dev --prefix client",
   "build": "npm run build --prefix server && npm run build --prefix client",
-  "test": "npx playwright test --config=playwright/playwright.config.ts",
-  "seed": "npm run seed --prefix server",
+  "test": "npx playwright test --config=playwright/playwright.config.ts --reporter=html",
+  "test:headed": "npx playwright test --config=playwright/playwright.config.ts --headed",
+  "test:report": "npx playwright show-report reports/",
+  "seed": "node server/seed.js",
   "setup": "npm install && npm install --prefix client && npm install --prefix server",
-  "typecheck": "npm run typecheck --prefix server && npm run typecheck --prefix client",
+  "typecheck": "npm run typecheck --prefix client && npm run typecheck --prefix server",
   "lint": "npm run typecheck"
 }
 ```
 
-## Jira Integration (`jira/` folder)
-- `create-bug.ts` — CLI script: `npx ts-node jira/create-bug.ts "<scenarioName>" "<errorLog>" [screenshotPath]`. Formats bug payload with fields: Scenario Name, Expected Result, Actual Result, Error Logs, Screenshot Path, Environment: Local Development.
-- `autonomous-workflow.ts` — Orchestrator: `npx ts-node jira/autonomous-workflow.ts <jiraTicketKey>`. Steps: (1) Run Playwright tests via execSync. (2) If all pass -> optionally mark Jira ticket Done. (3) If fail on first attempt -> set `.fix-attempted` marker, attempt self-fix, re-run. (4) If still failing -> create Jira bug tickets. Uses `.fix-attempted` marker file for duplicate prevention.
+## Jira Integration (jira/ folder)
+- **config.ts** — Loads JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN, JIRA_PROJECT_KEY from .env with validation
+- **types.ts** — JiraConfig, JiraIssue, BugPayload (scenarioName, expectedResult, actualResult, errorLogs, screenshotPath), TestResult
+- **service.ts** — REST API v3 client: createIssue, getIssue, transitionIssue, getAvailableTransitions, findExistingBug (JQL duplicate detection), addComment, linkIssues, addAttachment, updateIssueFields
+- **create-bug.ts** — CLI: npx ts-node jira/create-bug.ts <scenarioName> <errorLog> [screenshotPath] [parentKey]. Formats bug with scenario, expected/actual, error logs, screenshot, environment. Checks duplicates via JQL, adds comment if duplicate found, otherwise creates + attaches + links
+- **autonomous-workflow.ts** — Orchestrator: Runs Playwright tests → if all pass, transitions Jira ticket to Done. If fail → sets .fix-attempted marker, attempts self-fix, re-runs. If still fail → creates Jira bug with duplicate prevention
+
+## Autonomous Workflow
+1. Run Playwright E2E tests via execSync
+2. If all pass → Transition Jira ticket to Done (if ticket key provided)
+3. If fail on first attempt → set .fix-attempted marker, analyze failures, re-run
+4. If still failing → create Jira bug tickets with screenshots, duplicate prevention, parent linking
+5. If no Jira configured → log failures to console
 
 ## Critical Implementation Notes
-- **Route ordering in Express:** `/submissions/all` MUST be defined before `/:id` to avoid Express matching "all" as an id parameter
-- **Lazy model loading:** Model functions must call `getModel('ModelName')` at runtime (inside each function), NOT at module level as a constant — ensures the database adapter is initialized before use
-- **Seed uniqueness:** Each quiz title must be unique (e.g., with `${Date.now()}` suffix) in tests to avoid duplicate key errors
-- **Timer accuracy:** Use `Date.now()` difference rather than counting intervals for accuracy; store `endTime` on mount, compare each tick
-- **Axios 401 filter:** Response interceptor must NOT redirect on login/register routes — check `!config.url?.includes('/auth/login') && !config.url?.includes('/auth/register')` before clearing token on 401
-- **In-memory fallback:** The MemoryStore must support `$regex`, `$ne`, `$in` query operators, `$set` updates, `sort()` by any field, and `populate()` simulation for MongoDB compatibility
-- **CSS class naming:** Use `glass`, `glass-hover`, `gradient-border`, `text-gradient` custom classes defined in index.css
+- **Route ordering in Express:** /submissions/all MUST be defined before /:id to avoid Express matching "all" as an id param
+- **Lazy model loading:** Model functions must call getModel('Name') at runtime (inside each function), NOT at module level — ensures database adapter is initialized
+- **Seed uniqueness:** Quiz titles must not have uniqueness constraints enforced (soft-dedupe in seed)
+- **Timer accuracy:** Use setInterval 1000ms, store timeLeft in state, clean up on unmount
+- **Axios 401 filter:** Must NOT redirect on login/register routes — check url before clearing token
+- **In-memory fallback:** MemoryStore must support $regex, $ne, $in operators, $set updates, sort() by any field, populate() simulation
+- **CSS classes:** glass, glass-hover, gradient-border, text-gradient, timer-critical, animate-slide-up, animate-fade-in
+- **Testing:** Timer text is regex-matched on format M:SS (dynamic, not hardcoded 10:00)
