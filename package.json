@@ -1,0 +1,27 @@
+{
+  "name": "quiz-application",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:client": "npm run dev --prefix client",
+    "dev:server": "npm run dev --prefix server",
+    "build": "npm run build --prefix server && npm run build --prefix client",
+    "test": "npx playwright test --config=playwright/playwright.config.ts --reporter=html",
+    "test:headed": "npx playwright test --config=playwright/playwright.config.ts --headed",
+    "test:report": "npx playwright show-report reports/",
+    "seed": "node server/seed.js",
+    "setup": "npm install && npm install --prefix client && npm install --prefix server",
+    "lint": "npm run lint --prefix client && npm run lint --prefix server",
+    "typecheck": "npm run typecheck --prefix client && npm run typecheck --prefix server",
+    "jira:bug": "npx ts-node jira/create-bug.ts",
+    "jira:workflow": "npx ts-node jira/autonomous-workflow.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.45.0",
+    "concurrently": "^8.2.2",
+    "dotenv": "^17.4.2",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.4.5"
+  }
+}
